@@ -47,4 +47,4 @@ Run checks with `python -m pytest -q`. The index and document uploads stay under
 
 ## Question paper app (Step 3)
 
-Install its extra packages with `python -m pip install -r 'step 3/requirements.txt'`, then run `python -m streamlit run 'step 3/standalone_app.py'`. The app opens in your browser and has a built-in demo that works without an API key. Its PDF/PPTX/DOCX/TXT uploads share this backend's extractor and chunker. See [Step 3 instructions](step%203/README.md) for the optional Gemini key and limitations.
+Step 3 has two distinct apps. Install its packages with `python -m pip install -r 'step 3/requirements.txt'`. Run the original independent app with `python -m streamlit run 'step 3/standalone_app.py'`. Run the version that shares this backend's PDF/PPTX/DOCX/TXT extractor and chunker with `python -m streamlit run 'step 3/integrated_app.py'` after installing the root package. Both have a built-in demo that works without an API key. See [Step 3 instructions](step%203/README.md) for exact setup and limitations.
