@@ -51,7 +51,7 @@ class PaperExporter:
                 if q.or_alternative:
                     lines.append(f"\n> **OR**\n> {q.or_alternative}")
                 if include_answers:
-                    lines.append(f"\n**Model Answer** *(Source: {q.source_doc}, {q.source_location or f'page {q.source_page}'})*:")
+                    lines.append(f"\n**Model Answer** *(Source: {q.source_doc}, p. {q.source_page})*:")
                     lines.append(q.model_answer)
                     if q.key_terms:
                         lines.append(f"- **Key Terms:** {', '.join(q.key_terms)}")
@@ -220,7 +220,7 @@ class PaperExporter:
                             f"<b>Topic:</b> {escape(q.topic)} | "
                             f"<b>Difficulty:</b> {escape(q.difficulty)} | "
                             f"<b>Bloom:</b> {escape(q.bloom_level)} | "
-                            f"<b>Source:</b> {escape(q.source_doc)}, {escape(q.source_location or f'page {q.source_page}')}",
+                            f"<b>Source:</b> {escape(q.source_doc)}, p. {q.source_page}",
                             meta_style,
                         )
                     )
