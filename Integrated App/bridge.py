@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-for folder in (ROOT / "step 3", ROOT / "Task 4"):
+for folder in (ROOT / "step 3", ROOT / "Task 4", ROOT / "Task 5", ROOT / "Extra"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
@@ -19,7 +19,7 @@ from rag_slcm.documents import Passage, extract
 
 from models import StudyChunk
 from paper_generator import StandalonePaperGenerator
-from pyq_analyzer import extract_topics
+from pyq_analyzer import PYQAnalyzer, extract_topics
 from ui_question_paper import render_step3_ui
 from mcq_generator import generate_mcqs
 from quiz_analytics import evaluate_quiz, identify_weak_topics, recommend_revision
