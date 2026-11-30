@@ -9,7 +9,8 @@ from docx import Document
 STEP3_DIR = Path(__file__).resolve().parents[1] / "step 3"
 sys.path.insert(0, str(STEP3_DIR))
 
-from standalone_app import _extract_chunks_from_upload  # noqa: E402
+from integrated_app import _extract_chunks_from_upload  # noqa: E402
+from standalone_app import _extract_chunks_from_upload as standalone_extract  # noqa: E402
 from models import PaperConfig, SectionBlueprint  # noqa: E402
 from paper_generator import StandalonePaperGenerator  # noqa: E402
 from exporters import PaperExporter  # noqa: E402
@@ -39,3 +40,9 @@ def test_step3_docx_upload_and_offline_export(tmp_path):
     assert question.source_location == "paragraph 1"
     assert "course.docx, paragraph 1" in PaperExporter.to_markdown(paper, include_answers=True)
     assert PaperExporter.to_pdf_bytes(paper, include_answers=False).startswith(b"%PDF")
+
+
+def test_standalone_upload_remains_independent():
+    chunks = standalone_extract(Upload("notes.txt", b"Attendance requires 75 percent presence."), "study_material")
+    assert chunks[0].doc_name == "notes.txt"
+    assert chunks[0].text.startswith("Attendance")
