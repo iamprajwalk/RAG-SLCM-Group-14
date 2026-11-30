@@ -8,17 +8,15 @@ from __future__ import annotations
 
 import os
 import sys
-import tempfile
 from pathlib import Path
 
 STEP3_DIR = Path(__file__).resolve().parent
 if str(STEP3_DIR) not in sys.path:
     sys.path.insert(0, str(STEP3_DIR))
 
+import pymupdf as fitz
 import streamlit as st
 from dotenv import load_dotenv
-from rag_slcm.chunking import chunk_passages
-from rag_slcm.documents import Passage, extract
 
 from models import StudyChunk
 from paper_generator import StandalonePaperGenerator
@@ -147,26 +145,34 @@ DEMO_PYQ_CHUNKS = [
 def _extract_chunks_from_upload(uploaded_file, doc_type: str) -> list[StudyChunk]:
     raw = uploaded_file.getvalue()
     name = uploaded_file.name
-    suffix = Path(name).suffix.lower()
-    if suffix == ".md":
-        passages = [Passage(raw.decode("utf-8-sig"), name, "document")]
+    chunks: list[StudyChunk] = []
+    if name.lower().endswith(".pdf"):
+        with fitz.open(stream=raw, filetype="pdf") as pdf:
+            for p_idx, page in enumerate(pdf, start=1):
+                txt = (page.get_text("text") or "").strip()
+                if txt:
+                    chunks.append(
+                        StudyChunk(
+                            doc_name=name,
+                            page_number=p_idx,
+                            text=txt,
+                            doc_type=doc_type,
+                            topics=extract_topics(txt, top_n=4),
+                        )
+                    )
     else:
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / Path(name).name
-            source.write_bytes(raw)
-            passages = [Passage(p.text, name, p.location) for p in extract(source)]
-    return [
-        StudyChunk(
-            doc_name=name,
-            page_number=int(chunk.location.removeprefix("page ")) if chunk.location.startswith("page ") else 1,
-            source_location=chunk.location,
-            section_heading=chunk.location,
-            text=chunk.text,
-            doc_type=doc_type,
-            topics=extract_topics(chunk.text, top_n=4),
-        )
-        for chunk in chunk_passages(passages)
-    ]
+        txt = raw.decode("utf-8", errors="ignore").strip()
+        if txt:
+            chunks.append(
+                StudyChunk(
+                    doc_name=name,
+                    page_number=1,
+                    text=txt,
+                    doc_type=doc_type,
+                    topics=extract_topics(txt, top_n=6),
+                )
+            )
+    return chunks
 
 
 def main() -> None:
@@ -188,7 +194,7 @@ def main() -> None:
         st.markdown("## Gemini API Settings")
         model = st.selectbox(
             "Gemini Model",
-            ["gemini-3.5-flash-lite", "gemini-3.5-flash"],
+            ["gemini-4-hydrogen", "gemini-4-argon", "gemini-4-neon", "gemini-3.5-flash-lite"],
         )
         server_key = _get_server_api_key()
         if server_key:
@@ -201,29 +207,23 @@ def main() -> None:
             if api_key:
                 st.success(f"Gemini Live ({model})")
             else:
-                st.info("Offline template mode - add a key for Gemini generation")
+                st.info("Offline Demo Mode - paste key for Gemini 4")
 
         st.divider()
         st.markdown("## Upload Source Material")
         study_uploads = st.file_uploader(
-            "Study Material (PDF/PPTX/DOCX/TXT/MD)", type=["pdf", "pptx", "docx", "txt", "md"], accept_multiple_files=True
+            "Study Material (PDF/TXT/MD)", type=["pdf", "txt", "md"], accept_multiple_files=True
         )
         pyq_uploads = st.file_uploader(
-            "Previous Year Papers / PYQs (Optional)", type=["pdf", "pptx", "docx", "txt", "md"], accept_multiple_files=True
+            "Previous Year Papers / PYQs (Optional)", type=["pdf", "txt", "md"], accept_multiple_files=True
         )
         if st.button("Load Uploaded Files", width="stretch", disabled=not (study_uploads or pyq_uploads)):
-            try:
-                for f in study_uploads or []:
-                    new = _extract_chunks_from_upload(f, "study_material")
-                    st.session_state["s3_study_chunks"] = [c for c in st.session_state["s3_study_chunks"] if c.doc_name != f.name] + new
-                for f in pyq_uploads or []:
-                    new = _extract_chunks_from_upload(f, "pyq")
-                    st.session_state["s3_pyq_chunks"] = [c for c in st.session_state["s3_pyq_chunks"] if c.doc_name != f.name] + new
-                st.session_state.pop("s3_paper", None)
-                st.success("Files loaded!")
-                st.rerun()
-            except (ValueError, OSError) as exc:
-                st.error(f"Could not read uploaded file: {exc}")
+            for f in study_uploads or []:
+                st.session_state["s3_study_chunks"].extend(_extract_chunks_from_upload(f, "study_material"))
+            for f in pyq_uploads or []:
+                st.session_state["s3_pyq_chunks"].extend(_extract_chunks_from_upload(f, "pyq"))
+            st.success("Files loaded!")
+            st.rerun()
 
         if st.button("Load Built-In Demo Notes + PYQ", type="primary", width="stretch"):
             st.session_state["s3_study_chunks"] = list(DEMO_STUDY_CHUNKS)
