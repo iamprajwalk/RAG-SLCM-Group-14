@@ -1,4 +1,4 @@
-"""One local Streamlit interface for Group 14 Tasks 1–4."""
+"""The complete Group 14 student learning app."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from bridge import (
+    PYQAnalyzer,
     StandalonePaperGenerator,
     evaluate_quiz,
     generate_mcqs,
@@ -21,6 +22,8 @@ from bridge import (
 )
 from rag_slcm.answers import answer
 from rag_slcm.search import SearchIndex
+from features import adaptive_focus, coverage_report, revision_plan, syllabus_topics
+from ui import render_header, render_overview, render_quiz_dashboard, render_source
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
@@ -45,6 +48,10 @@ def initialize() -> None:
         )
     st.session_state.setdefault("group14_study", [])
     st.session_state.setdefault("group14_pyq", [])
+    st.session_state.setdefault("group14_syllabus_text", "")
+    st.session_state.setdefault("group14_history", [])
+    if "group14_next_focus" in st.session_state:
+        st.session_state.group14_quiz_focus = st.session_state.pop("group14_next_focus")
 
 
 def load_files(uploaded, kind: str) -> tuple[int, list[str]]:
@@ -66,33 +73,33 @@ def load_files(uploaded, kind: str) -> tuple[int, list[str]]:
         st.session_state.pop("group14_quiz", None)
         st.session_state.pop("group14_quiz_report", None)
         st.session_state.pop("group14_answer", None)
+        st.session_state.group14_history = []
     return loaded, errors
 
 
 def render_search() -> None:
     st.subheader("Ask your study material")
-    st.caption("Task 2 prepares the documents; Task 1 searches them and gives cited answers.")
+    st.caption("Each answer is grounded in the notes you uploaded. Open a source to check the passage.")
     if not st.session_state.group14_index.chunks:
         st.info("Upload and process study material first.")
         return
-    with st.form("group14_ask"):
-        question = st.text_input("Your question")
-        submitted = st.form_submit_button("Find answer")
-    if submitted:
-        if not question.strip():
-            st.warning("Enter a question first.")
-        else:
-            try:
-                matches = st.session_state.group14_index.search(question, 5)
-                st.session_state.group14_answer = answer(question, matches)
-            except Exception as exc:
-                st.error(f"Could not answer: {exc}")
-    result = st.session_state.get("group14_answer")
-    if result:
-        st.write(result["answer"])
-        for source in result["sources"]:
-            with st.expander(f"{source['citation']} {source['source']} — {source['location']}"):
-                st.write(source["excerpt"])
+    question = st.chat_input("Ask a question about your notes")
+    if question:
+        try:
+            matches = st.session_state.group14_index.search(question, 5)
+            result = answer(question, matches)
+            st.session_state.group14_history.append((question, result))
+        except Exception as exc:
+            st.error(f"Could not answer: {exc}")
+    for asked, result in st.session_state.group14_history:
+        with st.chat_message("user"):
+            st.write(asked)
+        with st.chat_message("assistant"):
+            st.write(result["answer"])
+            if result.get("mode") == "retrieval_only":
+                st.caption("Showing matching passages from your notes")
+            for source in result["sources"]:
+                render_source(source)
 
 
 def render_paper() -> None:
@@ -117,7 +124,7 @@ def render_quiz() -> None:
         st.info("Set GEMINI_API_KEY in a private .env file to generate MCQs. Question paper templates and document search still work without a key.")
         return
 
-    focus = st.text_input("Quiz topic (optional)")
+    focus = st.text_input("Quiz topic (optional)", key="group14_quiz_focus")
     count = st.slider("Number of questions", 3, 10, 5)
     if st.button("Generate MCQs", type="primary"):
         try:
@@ -162,19 +169,66 @@ def render_quiz() -> None:
     report = st.session_state.get("group14_quiz_report")
     if report:
         evaluation, performance, recommendations = report
-        st.metric("Quiz score", f"{evaluation['score']:.0f}%")
-        st.write("Topic performance", performance)
-        for recommendation in recommendations:
-            st.write(f"• {recommendation}")
+        render_quiz_dashboard(evaluation, performance, recommendations)
         with st.expander("Review answers"):
             for result in evaluation["results"]:
-                st.write(f"**{result['question']}** — {result['correct_answer']}: {result['explanation']}")
+                st.write(f"**{result['question']}** — correct answer: {result['correct_answer']}")
+                st.write(result["explanation"])
+
+
+def study_plan() -> list[dict]:
+    topics = syllabus_topics(st.session_state.get("group14_syllabus_text", ""))
+    coverage = coverage_report(topics, st.session_state.group14_study)
+    analysis = PYQAnalyzer().analyze_chunks(st.session_state.group14_pyq)
+    report = st.session_state.get("group14_quiz_report")
+    quiz_results = report[0]["results"] if report else []
+    return revision_plan(coverage, analysis.top_recurring_topics, quiz_results)
+
+
+def render_study_plan() -> None:
+    st.subheader("Your study plan")
+    st.caption("Add syllabus topics, then see what your notes cover and what to revise next.")
+    st.text_area(
+        "Syllabus topics (one per line)",
+        key="group14_syllabus_text",
+        placeholder="Binary search\nBinary search tree\nRound robin scheduling",
+        height=140,
+    )
+    plan = study_plan()
+    if not plan:
+        st.info("Enter a few syllabus topics to build your coverage and revision plan.")
+        return
+    covered = sum(item["evidence"] != [] for item in plan)
+    st.progress(covered / len(plan), text=f"{covered} of {len(plan)} topics found in your notes")
+    analysis = PYQAnalyzer().analyze_chunks(st.session_state.group14_pyq)
+    if analysis.detected_questions_count:
+        st.write(f"Past papers: {analysis.detected_questions_count} detected questions")
+        if analysis.marks_pattern:
+            st.write("Observed marks pattern:", analysis.marks_pattern)
+    for item in plan:
+        label = "Needs material" if not item["evidence"] else "Ready to practice"
+        with st.expander(f"{item['topic']} · {label} · priority {item['priority']}"):
+            st.write(item["reason"])
+            for source in item["evidence"]:
+                st.caption(f"{source['source']} · {source['location']}")
+                st.write(source["excerpt"])
+            if not item["evidence"]:
+                st.write("Add notes that cover this topic, or check whether the syllabus uses different wording.")
+    focus = adaptive_focus(plan)
+    if focus and st.button(f"Practice next: {focus}"):
+        st.session_state.group14_next_focus = focus
+        st.success(f"Quiz topic set to {focus}. Open the MCQ quiz tab and generate a new quiz.")
 
 
 def main() -> None:
     initialize()
-    st.title("Group 14 — Integrated Study App")
-    st.write("Upload once, then search the notes, create an exam paper, or take an MCQ quiz.")
+    render_header()
+    quiz_report = st.session_state.get("group14_quiz_report")
+    render_overview(
+        len(st.session_state.group14_study),
+        len(st.session_state.group14_pyq),
+        quiz_report[0]["score"] if quiz_report else None,
+    )
     with st.sidebar:
         st.header("Source material")
         study_files = st.file_uploader(
@@ -203,18 +257,23 @@ def main() -> None:
                 ] + study_chunks
                 st.session_state.pop("s3_paper", None)
                 st.session_state.pop("group14_quiz", None)
+                st.session_state.group14_history = []
                 st.success("Demo notes loaded.")
             except Exception as exc:
                 st.error(f"Could not load demo notes: {exc}")
         st.caption(f"{len(st.session_state.group14_study)} study chunks · {len(st.session_state.group14_pyq)} past-paper chunks")
 
-    search_tab, paper_tab, quiz_tab = st.tabs(["Ask", "Question paper", "MCQ quiz"])
+    search_tab, paper_tab, quiz_tab, plan_tab = st.tabs(
+        ["Ask", "Question paper", "MCQ quiz", "Study plan"]
+    )
     with search_tab:
         render_search()
     with paper_tab:
         render_paper()
     with quiz_tab:
         render_quiz()
+    with plan_tab:
+        render_study_plan()
 
 
 if __name__ == "__main__":
