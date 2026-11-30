@@ -1,2 +1,2 @@
 # RAG-SLCM
-AI-powered student learning and course management system using RAG | The Data Alchemists
+Student Learning and Course Management system using RAG | The Data Alchemists
