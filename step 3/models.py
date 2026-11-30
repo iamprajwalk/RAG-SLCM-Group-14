@@ -23,10 +23,11 @@ class StudyChunk:
     section_heading: str = ""
     doc_type: str = "study_material"
     topics: list[str] = dc_field(default_factory=list)
+    source_location: str = ""
 
     @property
     def citation(self) -> str:
-        return f"[{self.doc_name}, p. {self.page_number}]"
+        return f"[{self.doc_name}, {self.source_location or f'page {self.page_number}'}]"
 
 
 class DifficultyDistribution(BaseModel):
@@ -95,6 +96,7 @@ class QuestionItem(BaseModel):
     topic: str = Field(description="Primary topic tested by this question")
     source_doc: str = Field(description="Exact uploaded document filename")
     source_page: int = Field(default=1, description="1-based page number in source_doc")
+    source_location: str = Field(default="", description="Page, slide, paragraph, table row, or line in source_doc")
     or_alternative: str = Field(
         default="",
         description="Optional internal choice (OR) question text; empty string if none.",
