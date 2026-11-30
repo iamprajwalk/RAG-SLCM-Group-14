@@ -44,3 +44,7 @@ Without an LLM, `/query` returns the most relevant passages with citations. To g
 `RAG_DATA_DIR` defaults to `./data`; `RAG_EMBEDDING_MODEL` defaults to `BAAI/bge-small-en-v1.5`; chunk size and overlap default to 180 and 35 words. The model name is recorded in the index; use a new data directory when changing models. The API does not run OCR, so image-only scans yield no text. Complex Word layouts may have paragraph and table references separately. Retrieval supplies source excerpts, but generated wording still needs human review for high-stakes use.
 
 Run checks with `python -m pytest -q`. The index and document uploads stay under ignored `data/` and are never committed.
+
+## Question paper app (Step 3)
+
+Install its extra packages with `python -m pip install -r 'step 3/requirements.txt'`, then run `python -m streamlit run 'step 3/standalone_app.py'`. The app opens in your browser and has a built-in demo that works without an API key. Its PDF/PPTX/DOCX/TXT uploads share this backend's extractor and chunker. See [Step 3 instructions](step%203/README.md) for the optional Gemini key and limitations.

@@ -205,7 +205,7 @@ def render_step3_ui(
     st.divider()
     if paper.used_fallback:
         st.info(
-            "Offline Template Mode active (no GEMINI_API_KEY). Configure GEMINI_API_KEY in secrets/.env or sidebar for Gemini 4 authoring."
+            "Offline template mode active (no GEMINI_API_KEY). Configure a key in secrets/.env or the sidebar for Gemini generation."
         )
 
     e1, e2, e3, e4 = st.columns(4)
@@ -262,7 +262,7 @@ def render_step3_ui(
         for sec in paper.sections:
             st.markdown(f"#### {sec.title}")
             for q in sec.questions:
-                with st.expander(f"{q.q_number} ({q.marks}M) - {q.topic} [{q.source_doc}, p. {q.source_page}]"):
+                with st.expander(f"{q.q_number} ({q.marks}M) - {q.topic} [{q.source_doc}, {q.source_location or f'page {q.source_page}'}]"):
                     st.markdown(f"**Model Answer:**\n\n{q.model_answer}")
                     if q.key_terms:
                         st.markdown(f"**Expected Key Terms:** {', '.join(q.key_terms)}")

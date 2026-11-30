@@ -50,7 +50,7 @@ class StandalonePaperGenerator:
     def __init__(
         self,
         api_key: str | None = None,
-        model: str = "gemini-4-hydrogen",
+        model: str = "gemini-3.5-flash-lite",
     ) -> None:
         self.api_key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
         self.model = model
@@ -131,7 +131,7 @@ class StandalonePaperGenerator:
             q_start = q_end + 1
 
         context_blocks = [
-            f"[Doc: {c.doc_name} | Page: {c.page_number} | Section: {c.section_heading}]\n{c.text}"
+            f"[Doc: {c.doc_name} | Location: {c.source_location or f'page {c.page_number}'} | Section: {c.section_heading}]\n{c.text}"
             for c in chunks
         ]
 
@@ -226,6 +226,7 @@ class StandalonePaperGenerator:
                         topic=topic,
                         source_doc=ch.doc_name,
                         source_page=ch.page_number,
+                        source_location=ch.source_location or f"page {ch.page_number}",
                         or_alternative=or_alt,
                         model_answer=f"Grounded Reference ({ch.citation}): {ch.text}",
                         key_terms=ch.topics[:4],
